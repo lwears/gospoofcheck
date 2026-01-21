@@ -165,7 +165,7 @@ func (spf *SpfRecord) GetIncludeRecords(dnsResolver string) (map[string]*SpfReco
 			if err != nil {
 				return nil, fmt.Errorf("error fetching include record spf %s", err)
 			}
-			start[domain].RecursionDepth = spf.RecursionDepth
+			start[domain].RecursionDepth = spf.RecursionDepth + 1
 		}
 	}
 	return start, nil
