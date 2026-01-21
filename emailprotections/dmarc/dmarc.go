@@ -132,7 +132,7 @@ func newDmarc(dmarcString *string, domain string) (*DmarcRecord, error) {
 		RUA:             mappedTags["rua"],
 		SubdomainPolicy: mappedTags["sp"],
 		SpfAlignment:    mappedTags["aspf"],
-		DkimAlignment:   mappedTags["padkim"],
+		DkimAlignment:   mappedTags["adkim"],
 	}
 
 	if _, ok := mappedTags["pct"]; ok {
