@@ -2,8 +2,8 @@ package shared
 
 import "errors"
 
-// InvalidDomainError indicates that the domain name is invalid
-var InvalidDomainError = errors.New("invalid domain name")
+// ErrInvalidDomain indicates that the domain name is invalid
+var ErrInvalidDomain = errors.New("invalid domain name")
 
-// InvalidResponseError indicates that the response is invalid
-var InvalidResponseError = errors.New("invalid response status code returned by the server")
+// ErrInvalidResponse indicates that the response is invalid
+var ErrInvalidResponse = errors.New("invalid response status code returned by the server")

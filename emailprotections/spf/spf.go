@@ -54,12 +54,12 @@ func FromSpfString(spfString *string, domain string) (*SpfRecord, error) {
 
 func GetSpfStringForDomain(opts *shared.Options) (*string, error) {
 	if !shared.IsValidDomainName(opts.Domain) {
-		return nil, shared.InvalidDomainError
+		return nil, shared.ErrInvalidDomain
 	}
 
-	fqnd := dns.Fqdn(opts.Domain)
+	fqdn := dns.Fqdn(opts.Domain)
 	m := dns.Msg{}
-	m.SetQuestion(fqnd, dns.TypeTXT)
+	m.SetQuestion(fqdn, dns.TypeTXT)
 	m.RecursionDesired = true
 	// Whatever this is fixed it
 	m.SetEdns0(4096, false)
@@ -206,11 +206,11 @@ func extractVersion(spfString string) string {
 }
 
 func extractAllMechanism(mechanisms []string) string {
-	allMachanism := ""
+	allMechanism := ""
 	for _, m := range mechanisms {
 		if m == allMechanismRegex.FindString(m) {
-			allMachanism = strings.TrimSpace(m)
+			allMechanism = strings.TrimSpace(m)
 		}
 	}
-	return allMachanism
+	return allMechanism
 }

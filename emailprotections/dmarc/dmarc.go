@@ -57,9 +57,9 @@ func GetDmarcStringForDomain(opts *shared.Options) (*string, error) {
 	// 	return nil, shared.InvalidDomainError
 	// }
 
-	fqnd := dns.Fqdn(fmt.Sprintf("_dmarc.%s", opts.Domain))
+	fqdn := dns.Fqdn(fmt.Sprintf("_dmarc.%s", opts.Domain))
 	m := dns.Msg{}
-	m.SetQuestion(fqnd, dns.TypeTXT)
+	m.SetQuestion(fqdn, dns.TypeTXT)
 	m.RecursionDesired = true
 	// Whatever this is fixed it
 	m.SetEdns0(4096, false)
