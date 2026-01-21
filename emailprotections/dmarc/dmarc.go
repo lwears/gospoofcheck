@@ -156,7 +156,9 @@ func findRecordFromAnswers(txtRecords []dns.RR) *string {
 		if a, ok := a.(*dns.TXT); ok {
 			for _, t := range a.Txt {
 				if strings.Contains(t, "v=DMARC") {
-					return &t
+					// Concatenate all parts for multi-part TXT records
+					fullRecord := strings.Join(a.Txt, "")
+					return &fullRecord
 				}
 			}
 		}
