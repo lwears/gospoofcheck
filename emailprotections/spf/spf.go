@@ -202,7 +202,7 @@ func extractVersion(spfString string) string {
 func extractAllMechanism(mechanisms []string) string {
 	allMachanism := ""
 	for _, m := range mechanisms {
-		if m == regexp.MustCompile(".*all.*").FindString(m) {
+		if m == regexp.MustCompile(`^[+\-~?]?all$`).FindString(m) {
 			allMachanism = strings.TrimSpace(m)
 		}
 	}
