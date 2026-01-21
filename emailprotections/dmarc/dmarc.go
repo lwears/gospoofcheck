@@ -13,6 +13,8 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
+var dmarcTagPattern = regexp.MustCompile(`(\w+)=\s*([^;]*?)(?:; ?|$)`)
+
 type DmarcRecord struct {
 	Domain          string
 	Version         string
@@ -51,13 +53,9 @@ func FromDomain(opts *shared.Options) (*DmarcRecord, error) {
 }
 
 func GetDmarcStringForDomain(opts *shared.Options) (*string, error) {
-	// if !shared.IsValidDomainName(opts.Domain) {
-	// 	return nil, shared.InvalidDomainError
-	// }
-
-	fqnd := dns.Fqdn(fmt.Sprintf("_dmarc.%s", opts.Domain))
+	fqdn := dns.Fqdn(fmt.Sprintf("_dmarc.%s", opts.Domain))
 	m := dns.Msg{}
-	m.SetQuestion(fqnd, dns.TypeTXT)
+	m.SetQuestion(fqdn, dns.TypeTXT)
 	m.RecursionDesired = true
 	// Whatever this is fixed it
 	m.SetEdns0(4096, false)
@@ -72,7 +70,10 @@ func GetDmarcStringForDomain(opts *shared.Options) (*string, error) {
 }
 
 func (dmarc *DmarcRecord) GetOrgRecord(dnsResolver string) (*DmarcRecord, error) {
-	orgDomain := dmarc.Domain
+	orgDomain, err := dmarc.GetOrgDomain()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get org domain: %w", err)
+	}
 	if orgDomain == dmarc.Domain {
 		return nil, errors.New("org domain same as dmarc domain")
 	}
@@ -129,7 +130,7 @@ func newDmarc(dmarcString *string, domain string) (*DmarcRecord, error) {
 		RUA:             mappedTags["rua"],
 		SubdomainPolicy: mappedTags["sp"],
 		SpfAlignment:    mappedTags["aspf"],
-		DkimAlignment:   mappedTags["padkim"],
+		DkimAlignment:   mappedTags["adkim"],
 	}
 
 	if _, ok := mappedTags["pct"]; ok {
@@ -144,8 +145,7 @@ func newDmarc(dmarcString *string, domain string) (*DmarcRecord, error) {
 }
 
 func extractTags(dmarcRecord string) [][]string {
-	dmarcPattern := regexp.MustCompile(`(\w+)=\s*([^;]*?)(?:; ?|$)`)
-	return dmarcPattern.FindAllStringSubmatch(dmarcRecord, -1)
+	return dmarcTagPattern.FindAllStringSubmatch(dmarcRecord, -1)
 }
 
 func findRecordFromAnswers(txtRecords []dns.RR) *string {
@@ -153,7 +153,9 @@ func findRecordFromAnswers(txtRecords []dns.RR) *string {
 		if a, ok := a.(*dns.TXT); ok {
 			for _, t := range a.Txt {
 				if strings.Contains(t, "v=DMARC") {
-					return &t
+					// Concatenate all parts for multi-part TXT records
+					fullRecord := strings.Join(a.Txt, "")
+					return &fullRecord
 				}
 			}
 		}

@@ -3,7 +3,6 @@ package main
 import (
 	"flag"
 	"fmt"
-	"log"
 	"os"
 	"slices"
 	"strconv"
@@ -58,21 +57,26 @@ func FormatOutput(color Color, text string) {
 func main() {
 	opts, err := ReadOptions()
 	if err != nil {
-		// try to recover first, if you can’t then fatal)
-		log.Fatal(err)
+		fmt.Fprintf(os.Stderr, "Error reading options: %v\n", err)
+		os.Exit(1)
 	}
 
 	FormatOutput(White, fmt.Sprintf("Processing domain:\t\t\t%s", white(opts.Domain)))
 
 	spfStrong, err := IsSpfStrong(opts)
 	if err != nil {
-		log.Fatal(err)
+		fmt.Fprintf(os.Stderr, "Error checking SPF: %v\n", err)
+		os.Exit(1)
 	}
 
 	// IsSpfStrong could print a few different lines of text. to avoid random lines there needs to be an empty print statement here.
 	fmt.Println()
 
-	dmarcStrong := IsDmarcStrong(opts)
+	dmarcStrong, err := IsDmarcStrong(opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error checking DMARC: %v\n", err)
+		os.Exit(1)
+	}
 
 	// Same as the above
 	fmt.Println()
@@ -102,7 +106,7 @@ func ReadOptions() (*shared.Options, error) {
 func IsSpfStrong(opts *shared.Options) (bool, error) {
 	spf, err := spfLib.FromDomain(opts)
 	if err != nil {
-		log.Fatal(err)
+		return false, fmt.Errorf("fetching SPF record: %w", err)
 	}
 
 	if spf.Record == "" {
@@ -114,19 +118,19 @@ func IsSpfStrong(opts *shared.Options) (bool, error) {
 
 	strong, err := CheckSpfAllMechanism(spf, opts)
 	if err != nil {
-		return false, fmt.Errorf("error checking include mechanisms %s", err)
+		return false, fmt.Errorf("checking all mechanism: %w", err)
 	}
 
 	if !strong {
 
 		redirectStrength, err := CheckSpfRedirectMechanisms(spf, opts.DnsResolver)
 		if err != nil {
-			log.Fatal(err)
+			return false, fmt.Errorf("checking redirect mechanisms: %w", err)
 		}
 
 		includeStrength, err := CheckSpfIncludeMechanisms(spf, opts.DnsResolver)
 		if err != nil {
-			log.Fatal(err)
+			return false, fmt.Errorf("checking include mechanisms: %w", err)
 		}
 
 		return redirectStrength || includeStrength, nil
@@ -178,62 +182,6 @@ func CheckSpfAllMechanism(spf *spfLib.SpfRecord, opts *shared.Options) (bool, er
 	return false, nil
 }
 
-func AreSpfIncludeMechanismsStrong(spf *spfLib.SpfRecord, opts *shared.Options) (bool, error) {
-	FormatOutput(White, "Checking SPF include mechanisms")
-
-	strong, err := spf.AreIncludeMechanismsStrong(opts)
-	if err != nil {
-		return false, fmt.Errorf("error checking include mechanisms %s", err)
-	}
-
-	if strong {
-		FormatOutput(Green, "Include mechanisms include a strong record")
-	} else {
-		FormatOutput(Red, "Include mechanisms are not strong")
-	}
-
-	return strong, nil
-}
-
-func CheckSpfIncludeRedirect(spf *spfLib.SpfRecord, opts *shared.Options) (bool, error) {
-	var err error
-	strong := false
-
-	if spf.GetRedirectDomain() != "" {
-		strong, err = IsSpfRedirectStrong(spf, opts)
-		if err != nil {
-			return false, fmt.Errorf("error checking if redirect mechanism is strong %s", err)
-		}
-	}
-
-	if !strong {
-		strong, err = AreSpfIncludeMechanismsStrong(spf, opts)
-		if err != nil {
-			return false, err
-		}
-	}
-	return strong, nil
-}
-
-func IsSpfRedirectStrong(spf *spfLib.SpfRecord, opts *shared.Options) (bool, error) {
-	domain := spf.GetRedirectDomain()
-
-	FormatOutput(White, fmt.Sprintf("Checking SPF redirect domain: \t%s", white(domain)))
-
-	redirectStrong, err := spf.IsRedirectMechanismStrong(opts.DnsResolver)
-	if err != nil {
-		return false, fmt.Errorf("error checking if redirect mechanism is strong %s", err)
-	}
-
-	if redirectStrong {
-		FormatOutput(Green, "Redirect mechanism is strong.")
-	} else {
-		FormatOutput(Red, "Redirect mechanism is not strong.")
-	}
-
-	return redirectStrong, nil
-}
-
 func CheckDmarcPolicy(dmarc *dmarcLib.DmarcRecord) bool {
 	if dmarc.Policy == "" {
 		FormatOutput(Red, fmt.Sprintf("DMARC record has no policy: %s", white(dmarc.Policy)))
@@ -261,32 +209,28 @@ func CheckDmarcExtras(dmarc *dmarcLib.DmarcRecord) {
 	}
 }
 
-// func CheckDmarcOrgPolicy() {}
-// Seems like the old spoofcheck does a load of extra checks. will see if i can do them recursively
-
-func IsDmarcStrong(opts *shared.Options) bool {
+func IsDmarcStrong(opts *shared.Options) (bool, error) {
 	dmarcRecordStrong := false
 
 	dmarc, err := dmarcLib.FromDomain(opts)
 	if err != nil {
-		log.Fatal(err)
+		return false, fmt.Errorf("fetching DMARC record: %w", err)
 	}
 
 	if dmarc.Record != "" {
 		FormatOutput(Blue, fmt.Sprintf("Found DMARC record:\t\t\t%s", white(dmarc.Record)))
 		CheckDmarcExtras(dmarc)
 		dmarcRecordStrong = CheckDmarcPolicy(dmarc)
-		// is this acceptable???
 	} else if orgDomain, err := dmarc.GetOrgDomain(); orgDomain != dmarc.Domain && err == nil {
 		FormatOutput(White, "No DMARC record found. Looking for organizational record")
-		dmarcRecordStrong = IsDmarcStrong(&shared.Options{Domain: orgDomain, DnsResolver: opts.DnsResolver})
-		// return CheckDmarcOrgPolicy()
-		// dmarcRecordStrong = CheckDmarcOrgPolicy()
-		// dmarcRecordStrong = false
+		dmarcRecordStrong, err = IsDmarcStrong(&shared.Options{Domain: orgDomain, DnsResolver: opts.DnsResolver})
+		if err != nil {
+			return false, err
+		}
 	} else {
 		FormatOutput(Red, fmt.Sprintf("%s has no DMARC record", white(opts.Domain)))
 		dmarcRecordStrong = false
 	}
 
-	return dmarcRecordStrong
+	return dmarcRecordStrong, nil
 }

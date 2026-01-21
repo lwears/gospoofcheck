@@ -10,6 +10,14 @@ import (
 	"github.com/miekg/dns"
 )
 
+var (
+	redirectPattern   = regexp.MustCompile(`redirect=(.*)`)
+	includePattern    = regexp.MustCompile(`include:(\S+)`)
+	mechanismPattern  = regexp.MustCompile(`(?:((?:\+|-|~)?(?:a|mx|ptr|include|ip4|ip6|exists|redirect|exp|all)(?:(?::|=|/)?(?:\S*))?) ?)`)
+	versionPattern    = regexp.MustCompile(`^v=(spf.)`)
+	allMechanismRegex = regexp.MustCompile(`^[+\-~?]?all$`)
+)
+
 type SpfRecord struct {
 	Version        string
 	Record         string
@@ -46,12 +54,12 @@ func FromSpfString(spfString *string, domain string) (*SpfRecord, error) {
 
 func GetSpfStringForDomain(opts *shared.Options) (*string, error) {
 	if !shared.IsValidDomainName(opts.Domain) {
-		return nil, shared.InvalidDomainError
+		return nil, shared.ErrInvalidDomain
 	}
 
-	fqnd := dns.Fqdn(opts.Domain)
+	fqdn := dns.Fqdn(opts.Domain)
 	m := dns.Msg{}
-	m.SetQuestion(fqnd, dns.TypeTXT)
+	m.SetQuestion(fqdn, dns.TypeTXT)
 	m.RecursionDesired = true
 	// Whatever this is fixed it
 	m.SetEdns0(4096, false)
@@ -65,22 +73,10 @@ func GetSpfStringForDomain(opts *shared.Options) (*string, error) {
 	return result, nil
 }
 
-// func (spf *SpfRecord) GetRedirectedRecord() string {
-// 	if spf.RecursionDepth >= 10 {
-// 		return spf.GetRedirectDomain()
-// 	} else {
-// 		rd := spf.GetRedirectDomain()
-// 		if rd != "" {
-// 			rd = FromDomain(rd)
-
-// 		}
-// 	}
-// }
-
 func (spf *SpfRecord) GetRedirectDomain() string {
 	if len(spf.Mechanisms) > 0 {
 		for _, m := range spf.Mechanisms {
-			matches := regexp.MustCompile("redirect=(.*)").FindStringSubmatch(m)
+			matches := redirectPattern.FindStringSubmatch(m)
 			if len(matches) >= 1 {
 				return matches[1]
 			}
@@ -143,7 +139,7 @@ func (spf *SpfRecord) GetIncludeDomains() []string {
 	includeDomains := make([]string, 0)
 	if len(spf.Mechanisms) > 0 {
 		for _, m := range spf.Mechanisms {
-			includeMechanism := regexp.MustCompile(`include:(\S+)`).FindStringSubmatch(m)
+			includeMechanism := includePattern.FindStringSubmatch(m)
 			if len(includeMechanism) >= 1 {
 				includeDomains = append(includeDomains, includeMechanism[1])
 			}
@@ -165,7 +161,7 @@ func (spf *SpfRecord) GetIncludeRecords(dnsResolver string) (map[string]*SpfReco
 			if err != nil {
 				return nil, fmt.Errorf("error fetching include record spf %s", err)
 			}
-			start[domain].RecursionDepth = spf.RecursionDepth
+			start[domain].RecursionDepth = spf.RecursionDepth + 1
 		}
 	}
 	return start, nil
@@ -189,22 +185,20 @@ func findSpfStringFromAnswers(txtRecords []dns.RR) *string {
 }
 
 func extractMechanisms(spfString string) []string {
-	spfMechanismPattern := regexp.MustCompile(`(?:((?:\+|-|~)?(?:a|mx|ptr|include|ip4|ip6|exists|redirect|exp|all)(?:(?::|=|/)?(?:\S*))?) ?)`)
-	return spfMechanismPattern.FindAllString(spfString, -1)
+	return mechanismPattern.FindAllString(spfString, -1)
 }
 
 func extractVersion(spfString string) string {
-	spfVersionPattern := regexp.MustCompile("^v=(spf.)")
-	spfVersion := spfVersionPattern.FindString(spfString)
+	spfVersion := versionPattern.FindString(spfString)
 	return spfVersion
 }
 
 func extractAllMechanism(mechanisms []string) string {
-	allMachanism := ""
+	allMechanism := ""
 	for _, m := range mechanisms {
-		if m == regexp.MustCompile(".*all.*").FindString(m) {
-			allMachanism = strings.TrimSpace(m)
+		if m == allMechanismRegex.FindString(m) {
+			allMechanism = strings.TrimSpace(m)
 		}
 	}
-	return allMachanism
+	return allMechanism
 }
