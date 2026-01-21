@@ -72,7 +72,10 @@ func GetDmarcStringForDomain(opts *shared.Options) (*string, error) {
 }
 
 func (dmarc *DmarcRecord) GetOrgRecord(dnsResolver string) (*DmarcRecord, error) {
-	orgDomain := dmarc.Domain
+	orgDomain, err := dmarc.GetOrgDomain()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get org domain: %w", err)
+	}
 	if orgDomain == dmarc.Domain {
 		return nil, errors.New("org domain same as dmarc domain")
 	}
