@@ -13,6 +13,8 @@ import (
 	"golang.org/x/net/publicsuffix"
 )
 
+var dmarcTagPattern = regexp.MustCompile(`(\w+)=\s*([^;]*?)(?:; ?|$)`)
+
 type DmarcRecord struct {
 	Domain          string
 	Version         string
@@ -147,8 +149,7 @@ func newDmarc(dmarcString *string, domain string) (*DmarcRecord, error) {
 }
 
 func extractTags(dmarcRecord string) [][]string {
-	dmarcPattern := regexp.MustCompile(`(\w+)=\s*([^;]*?)(?:; ?|$)`)
-	return dmarcPattern.FindAllStringSubmatch(dmarcRecord, -1)
+	return dmarcTagPattern.FindAllStringSubmatch(dmarcRecord, -1)
 }
 
 func findRecordFromAnswers(txtRecords []dns.RR) *string {

@@ -10,6 +10,14 @@ import (
 	"github.com/miekg/dns"
 )
 
+var (
+	redirectPattern   = regexp.MustCompile(`redirect=(.*)`)
+	includePattern    = regexp.MustCompile(`include:(\S+)`)
+	mechanismPattern  = regexp.MustCompile(`(?:((?:\+|-|~)?(?:a|mx|ptr|include|ip4|ip6|exists|redirect|exp|all)(?:(?::|=|/)?(?:\S*))?) ?)`)
+	versionPattern    = regexp.MustCompile(`^v=(spf.)`)
+	allMechanismRegex = regexp.MustCompile(`^[+\-~?]?all$`)
+)
+
 type SpfRecord struct {
 	Version        string
 	Record         string
@@ -80,7 +88,7 @@ func GetSpfStringForDomain(opts *shared.Options) (*string, error) {
 func (spf *SpfRecord) GetRedirectDomain() string {
 	if len(spf.Mechanisms) > 0 {
 		for _, m := range spf.Mechanisms {
-			matches := regexp.MustCompile("redirect=(.*)").FindStringSubmatch(m)
+			matches := redirectPattern.FindStringSubmatch(m)
 			if len(matches) >= 1 {
 				return matches[1]
 			}
@@ -143,7 +151,7 @@ func (spf *SpfRecord) GetIncludeDomains() []string {
 	includeDomains := make([]string, 0)
 	if len(spf.Mechanisms) > 0 {
 		for _, m := range spf.Mechanisms {
-			includeMechanism := regexp.MustCompile(`include:(\S+)`).FindStringSubmatch(m)
+			includeMechanism := includePattern.FindStringSubmatch(m)
 			if len(includeMechanism) >= 1 {
 				includeDomains = append(includeDomains, includeMechanism[1])
 			}
@@ -189,20 +197,18 @@ func findSpfStringFromAnswers(txtRecords []dns.RR) *string {
 }
 
 func extractMechanisms(spfString string) []string {
-	spfMechanismPattern := regexp.MustCompile(`(?:((?:\+|-|~)?(?:a|mx|ptr|include|ip4|ip6|exists|redirect|exp|all)(?:(?::|=|/)?(?:\S*))?) ?)`)
-	return spfMechanismPattern.FindAllString(spfString, -1)
+	return mechanismPattern.FindAllString(spfString, -1)
 }
 
 func extractVersion(spfString string) string {
-	spfVersionPattern := regexp.MustCompile("^v=(spf.)")
-	spfVersion := spfVersionPattern.FindString(spfString)
+	spfVersion := versionPattern.FindString(spfString)
 	return spfVersion
 }
 
 func extractAllMechanism(mechanisms []string) string {
 	allMachanism := ""
 	for _, m := range mechanisms {
-		if m == regexp.MustCompile(`^[+\-~?]?all$`).FindString(m) {
+		if m == allMechanismRegex.FindString(m) {
 			allMachanism = strings.TrimSpace(m)
 		}
 	}
