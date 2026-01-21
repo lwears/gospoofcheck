@@ -53,10 +53,6 @@ func FromDomain(opts *shared.Options) (*DmarcRecord, error) {
 }
 
 func GetDmarcStringForDomain(opts *shared.Options) (*string, error) {
-	// if !shared.IsValidDomainName(opts.Domain) {
-	// 	return nil, shared.InvalidDomainError
-	// }
-
 	fqdn := dns.Fqdn(fmt.Sprintf("_dmarc.%s", opts.Domain))
 	m := dns.Msg{}
 	m.SetQuestion(fqdn, dns.TypeTXT)

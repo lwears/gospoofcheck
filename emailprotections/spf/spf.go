@@ -73,18 +73,6 @@ func GetSpfStringForDomain(opts *shared.Options) (*string, error) {
 	return result, nil
 }
 
-// func (spf *SpfRecord) GetRedirectedRecord() string {
-// 	if spf.RecursionDepth >= 10 {
-// 		return spf.GetRedirectDomain()
-// 	} else {
-// 		rd := spf.GetRedirectDomain()
-// 		if rd != "" {
-// 			rd = FromDomain(rd)
-
-// 		}
-// 	}
-// }
-
 func (spf *SpfRecord) GetRedirectDomain() string {
 	if len(spf.Mechanisms) > 0 {
 		for _, m := range spf.Mechanisms {
